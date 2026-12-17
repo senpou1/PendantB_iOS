@@ -639,18 +639,23 @@ function clearLcd(){
 function showOffline(msg){
   st.online = false;
   clearLcd();
-  /* 11 行取中间两行：第 4 行"未连接"，第 5 行原因（截到 20 格宽） */
+  /* LCD 只留"未连接"，掉线原因只在 toast 提示，不上屏 */
   lines[3] = '未连接';
-  lines[4] = (msg || '').slice(0, COLS);
   invBits[3] = decodeInv('');
-  invBits[4] = decodeInv('');
-  markRow(3); markRow(4);
+  markRow(3);
   flushRows();                  // 警告立即上屏，不等下一帧 rAF
   setStatus('离线', 'off');
   if(msg) toast(msg);
 }
 
+/* 断开后按当前通信模式自动重连：2 秒一拍，一直重试不停 */
+var retryTimer = null;
+function clearRetry(){ if(retryTimer){ clearTimeout(retryTimer); retryTimer = null; } }
+function scheduleReconnect(){ clearRetry(); retryTimer = setTimeout(function(){ retryTimer = null; applyLink(false); }, 2000); }
+window.__retryPending = function(){ return !!retryTimer; };   // 自检钩子：是否已排队待重连
+
 function applyLink(){
+  clearRetry();
   if(!window.Native){ setStatus('未连接','off'); return; }
   st.link = 'net';
   try{
@@ -669,11 +674,14 @@ window.PendantNative = {
     switch(ev.t){
       case 'open':
         st.online = true;
+        clearRetry();
+        lastDataAt = Date.now();
         clearLcd();                 // 连上后先清掉旧画面，等设备帧来再上屏
         setStatus('网络在线', 'on');
         break;
       case 'close':
         showOffline(ev.msg);
+        scheduleReconnect();        // 断开/连不上：按当前模式 2 秒后自动重连，一直重试
         break;
       case 'line':
         // 设备送来的行号是 1 基：行 01~0B → 屏上 11 行（index 0~10）
@@ -901,6 +909,7 @@ setInterval(function(){
   var idle = Date.now() - lastDataAt;
   if(idle > OFFLINE_AFTER){
     showOffline('通信超时：无数据');
+    scheduleReconnect();
     return;
   }
   var txt = document.getElementById('statTxt');
