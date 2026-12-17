@@ -109,6 +109,9 @@ final class TcpLink {
         }
         var one: Int32 = 1
         Darwin.setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, socklen_t(MemoryLayout<Int32>.size))
+        // 接收超时 6 秒：半开连接/设备静默时 recv 超时返回，判为通信超时断开
+        var tv = timeval(tv_sec: 6, tv_usec: 0)
+        Darwin.setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         lock.lock()
         if running {
             sock = fd
@@ -150,7 +153,15 @@ final class TcpLink {
                 guard let base = ptr.baseAddress else { return -1 }
                 return Darwin.recv(fd, base, 4096, 0)
             }
-            if n <= 0 {
+            if n < 0 {
+                if errno == EAGAIN || errno == EWOULDBLOCK {
+                    markClosed("通信超时：设备无响应")
+                } else {
+                    markClosed("连接断开")
+                }
+                return
+            }
+            if n == 0 {
                 markClosed("设备关闭了连接")
                 return
             }
