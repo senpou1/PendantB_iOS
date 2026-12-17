@@ -625,6 +625,31 @@ function setStatus(txt, cls){
   c.className = 'chip' + (cls ? ' ' + cls : '');
 }
 
+/* 掉线 / 通信不上：先清屏，再在 LCD 中央两行放"未连接"警告，避免旧画面一直挂着 */
+var OFFLINE_AFTER = 6000;   // 在线但 6 秒没有任何屏显数据 → 判为通信超时
+
+function clearLcd(){
+  for(var r=0;r<ROWS;r++){
+    lines[r] = '';
+    invBits[r] = decodeInv('');
+    markRow(r);
+  }
+}
+
+function showOffline(msg){
+  st.online = false;
+  clearLcd();
+  /* 11 行取中间两行：第 4 行"未连接"，第 5 行原因（截到 20 格宽） */
+  lines[3] = '未连接';
+  lines[4] = (msg || '').slice(0, COLS);
+  invBits[3] = decodeInv('');
+  invBits[4] = decodeInv('');
+  markRow(3); markRow(4);
+  flushRows();                  // 警告立即上屏，不等下一帧 rAF
+  setStatus('离线', 'off');
+  if(msg) toast(msg);
+}
+
 function applyLink(){
   if(!window.Native){ setStatus('未连接','off'); return; }
   st.link = 'net';
@@ -644,12 +669,11 @@ window.PendantNative = {
     switch(ev.t){
       case 'open':
         st.online = true;
+        clearLcd();                 // 连上后先清掉旧画面，等设备帧来再上屏
         setStatus('网络在线', 'on');
         break;
       case 'close':
-        st.online = false;
-        setStatus('离线', 'off');
-        if(ev.msg) toast(ev.msg);
+        showOffline(ev.msg);
         break;
       case 'line':
         // 设备送来的行号是 1 基：行 01~0B → 屏上 11 行（index 0~10）
@@ -815,6 +839,8 @@ if(location.search.indexOf('lock=1') >= 0){
   });
 }
 buildScreen();
+lines[3] = '未连接';          // 开机默认离线：LCD 上先显示未连接警告
+markRow(3); flushRows();
 paintLever();
 paintLatch();
 syncEnable(false);          // 启动时把使能位放进组合里（不额外发帧）
@@ -869,11 +895,16 @@ document.addEventListener('visibilitychange', function(){
 });
 window.addEventListener('blur', releaseAll);
 
-/* 在线但长时间没有屏显数据时提示一下，方便现场判断收发方向 */
+/* 在线但长时间没有屏显数据：先提示"无数据"，超过阈值就判通信超时，清屏显示未连接 */
 setInterval(function(){
   if(!st.online) return;
+  var idle = Date.now() - lastDataAt;
+  if(idle > OFFLINE_AFTER){
+    showOffline('通信超时：无数据');
+    return;
+  }
   var txt = document.getElementById('statTxt');
-  if(Date.now() - lastDataAt > 4000){
+  if(idle > 4000){
     txt.textContent = '网络在线·无数据';
   }else if(lastDataAt > 0){
     txt.textContent = '网络在线';
