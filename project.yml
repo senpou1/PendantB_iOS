@@ -29,8 +29,8 @@ targets:
         INFOPLIST_FILE: PendantB/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.muratec.pendantb.ios
         PRODUCT_NAME: PendantB
-        MARKETING_VERSION: "1.0.10"
-        CURRENT_PROJECT_VERSION: "11"
+        MARKETING_VERSION: "1.0.11"
+        CURRENT_PROJECT_VERSION: "12"
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
         GENERATE_INFOPLIST_FILE: NO
